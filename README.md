@@ -201,6 +201,13 @@ Then switch on the Side A trigger (`python side_a_agentcore/scripts/stale_sync_t
 For the "obvious challenge", redeploy both sides with `VERIFY_BEFORE_OFFER=true` and compare tool calls and latency.
 Reset afterwards: `python demo/freeze_card.py --status active`, switch the trigger off with `stale_sync_trigger.py off`, then restore the offer with `seed_memory.py --offer-only` on each side.
 
+**Scene 2 in the browser (Side B).** A live page with the chat, the `accounts` record and the memory documents side by side, plus a timeline of each step after the freeze:
+```bash
+python demo/web/server.py          # live: deployed agent + your cluster
+python demo/web/server.py --mock   # offline rehearsal
+```
+Open http://127.0.0.1:8765. Press Tab in the empty input to fill in the suggested question, then click Send. Every step is a click. The server runs the watcher itself, so don't also run `stale_watcher.py`. Switch the watcher off on the page to show the stale case.
+
 **Scene 3 · Fee-waiver procedure**
 ```bash
 python demo/run_scene.py 3

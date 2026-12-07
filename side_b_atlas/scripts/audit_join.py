@@ -54,7 +54,8 @@ def inspect(client: MongoClient, mem_db: str) -> None:
             print("   ", short(sample))
 
 
-def audit(client: MongoClient, mem_db: str, coll: str, user_field: str, text_field: str) -> None:
+def find_stale(client: MongoClient, mem_db: str, coll: str, user_field: str, text_field: str) -> tuple[list[dict], str]:
+    """Held customers whose memory still mentions an offer, and how the query ran."""
     bank, mem = client[BANK_DB], client[mem_db][coll]
     query = {text_field: {"$regex": OFFER_RX.pattern, "$options": "i"},
              "metadata.stale": {"$ne": True}}
@@ -73,7 +74,11 @@ def audit(client: MongoClient, mem_db: str, coll: str, user_field: str, text_fie
         rows = [{"customer_id": m[user_field], "status": held[m[user_field]], "memory": m.get(text_field)}
                 for m in mem.find({**query, user_field: {"$in": list(held)}})]
         how = "two queries, one cluster"
+    return rows, how
 
+
+def audit(client: MongoClient, mem_db: str, coll: str, user_field: str, text_field: str) -> None:
+    rows, how = find_stale(client, mem_db, coll, user_field, text_field)
     print(f"Customers on hold whose agent memory still holds an offer ({how}): {len(rows)}")
     for r in rows:
         print(f"  {r['customer_id']} [{r['status']}]  {str(r['memory'])[:100]}")

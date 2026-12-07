@@ -9,7 +9,7 @@ import json
 import os
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Iterator
 
 import httpx
 
@@ -66,45 +66,50 @@ class SideB:
             self._token, self._token_at = resp.json()["access_token"], time.time()
         return self._token
 
+    def chunks(self, message: str, session_id: str, customer_id: str) -> Iterator[dict[str, Any]]:
+        """Yield the agent's SSE chunks as they arrive (the web demo shows tool calls live).
+
+        invokeStream (SSE) stays open until the run ends; the synchronous /invoke
+        endpoint is cut by the gateway with a 504 after about a minute.
+        """
+        with httpx.stream(
+            "POST",
+            f"{self.base}/api/v1/projects/{self.project}/workspaces/{self.workspace}/invokeStream",
+            headers={
+                "Authorization": f"Bearer {self._auth()}",
+                "X-Session-ID": session_id,
+                "X-Mdb-Agent-Engine-Custom-Customer-Id": customer_id,
+                "Accept": "text/event-stream",
+            },
+            json={"message": message, "customer_id": customer_id},
+            timeout=httpx.Timeout(30, read=300),
+        ) as resp:
+            resp.raise_for_status()
+            for line in resp.iter_lines():
+                if line.startswith("data:"):
+                    yield json.loads(line[5:].strip() or "{}")
+
     def ask(self, message: str, session_id: str, customer_id: str) -> Reply:
-        # invokeStream (SSE) stays open until the run ends; the synchronous /invoke
-        # endpoint is cut by the gateway with a 504 after about a minute.
         started = time.perf_counter()
         parts: list[str] = []
         final, tool_calls, memory = "", [], {}
         execution_id, status, error = None, "running", None
         try:
-            with httpx.stream(
-                "POST",
-                f"{self.base}/api/v1/projects/{self.project}/workspaces/{self.workspace}/invokeStream",
-                headers={
-                    "Authorization": f"Bearer {self._auth()}",
-                    "X-Session-ID": session_id,
-                    "X-Mdb-Agent-Engine-Custom-Customer-Id": customer_id,
-                    "Accept": "text/event-stream",
-                },
-                json={"message": message, "customer_id": customer_id},
-                timeout=httpx.Timeout(30, read=300),
-            ) as resp:
-                resp.raise_for_status()
-                for line in resp.iter_lines():
-                    if not line.startswith("data:"):
-                        continue
-                    chunk = json.loads(line[5:].strip() or "{}")
-                    execution_id = chunk.get("execution_id") or execution_id
-                    kind, meta = chunk.get("chunk_type"), chunk.get("metadata") or {}
-                    if kind == "text":
-                        parts.append(str(chunk.get("content") or ""))
-                    elif kind == "progress" and meta.get("phase") == "tool_start" and meta.get("tool_name") != "invoke_llm":
-                        tool_calls.append(meta.get("tool_name"))
-                    elif kind == "memory":  # emitted by card_agent/memory_atlas.py
-                        memory = json.loads(chunk.get("content") or "{}")
-                    elif kind == "error":
-                        status, error = "error", str(chunk.get("content") or chunk)
-                        break
-                    elif kind == "done":
-                        status, final = "completed", str(chunk.get("content") or "")
-                        break
+            for chunk in self.chunks(message, session_id, customer_id):
+                execution_id = chunk.get("execution_id") or execution_id
+                kind, meta = chunk.get("chunk_type"), chunk.get("metadata") or {}
+                if kind == "text":
+                    parts.append(str(chunk.get("content") or ""))
+                elif kind == "progress" and meta.get("phase") == "tool_start" and meta.get("tool_name") != "invoke_llm":
+                    tool_calls.append(meta.get("tool_name"))
+                elif kind == "memory":  # emitted by card_agent/memory_atlas.py
+                    memory = json.loads(chunk.get("content") or "{}")
+                elif kind == "error":
+                    status, error = "error", str(chunk.get("content") or chunk)
+                    break
+                elif kind == "done":
+                    status, final = "completed", str(chunk.get("content") or "")
+                    break
         except Exception as exc:
             error = str(exc)
         extra: dict[str, Any] = {"tool_calls": tool_calls, **memory, "execution_id": execution_id, "status": status}

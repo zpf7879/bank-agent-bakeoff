@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scene 2 · Fraud freeze · Side B (Atlas)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Same tokens as the click-through simulation (index.html), Side B green as the accent. */
+:root{
+  --bg:#f4f6f5; --surface:#fff; --sunk:#eaeeec; --ink:#14201b; --muted:#5a6762; --line:#d6ddd9;
+  --b:#0c7656; --b-soft:#e0f1ea; --warn:#b42318; --warn-soft:#fbe7e5; --ok:#1d7a3c; --ok-soft:#e3f3e8;
+  --info:#2f5d9e; --info-soft:#e5edf8; --amber:#9a6700; --amber-soft:#fbf0d6;
+  --f-display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#0e1412; --surface:#151d1a; --sunk:#1b2521; --ink:#e5ebe8; --muted:#97a49e; --line:#2a3631;
+  --b:#43c598; --b-soft:#13291f; --warn:#f2867a; --warn-soft:#331b19; --ok:#62d08c; --ok-soft:#14291c;
+  --info:#8fb4ea; --info-soft:#18233a; --amber:#e8b64c; --amber-soft:#2e2510; color-scheme:dark }}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:14.5px/1.5 var(--f-body);padding:20px clamp(12px,2.5vw,28px) 40px}
+.wrap{max-width:1440px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1,h2,h3{font-family:var(--f-display);margin:0;line-height:1.15}
+h1{font-size:clamp(24px,3vw,34px);font-weight:700}
+h2{font-size:15px;font-weight:600;letter-spacing:.01em}
+p{margin:0}
+.mono{font-family:var(--f-mono)}
+.label{font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+
+/* header */
+header{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:flex-end}
+header .txt{display:flex;flex-direction:column;gap:6px;max-width:80ch}
+header .lede{color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{font-family:var(--f-mono);font-size:12px;padding:4px 9px;border:1px solid var(--line);border-radius:4px;background:var(--surface);display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.chip.mode-live{border-color:var(--b);color:var(--b);font-weight:500}
+.chip.mode-mock{border-color:var(--amber);color:var(--amber);background:var(--amber-soft);font-weight:500}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.dot.ok{background:var(--ok)} .dot.bad{background:var(--warn)}
+
+/* step rail */
+.rail{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:10px}
+.step{flex:1 1 180px;display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:4px;color:var(--muted);border:1px solid transparent}
+.step .n{font-family:var(--f-mono);font-size:12px;width:22px;height:22px;flex:none;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line)}
+.step b{display:block;color:var(--ink);font-weight:500;font-size:13.5px}
+.step small{font-size:12.5px}
+.step.now{background:var(--b-soft);border-color:var(--b)}
+.step.now .n{background:var(--b);border-color:var(--b);color:#fff}
+.step.done .n{background:var(--sunk);color:var(--ok);border-color:var(--ok)}
+.rail .tools{display:flex;gap:8px;align-items:center;padding-left:8px;border-left:1px solid var(--line);flex-wrap:wrap}
+
+/* buttons */
+.btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:7px 14px;border-radius:4px;font-weight:500;font-size:13.5px;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--sunk)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.danger{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}
+.btn.primary{background:var(--b);border-color:var(--b);color:#fff}
+.btn.primary:hover:not(:disabled){background:color-mix(in srgb,var(--b) 85%,#000)}
+.btn.next{box-shadow:0 0 0 3px color-mix(in srgb,var(--b) 35%,transparent);animation:nudge 1.8s ease-in-out infinite}
+@keyframes nudge{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--b) 15%,transparent)}}
+@media (prefers-reduced-motion: reduce){.btn.next{animation:none}.flash{animation:none!important}}
+.switch{display:inline-flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);user-select:none;cursor:pointer}
+.switch input{appearance:none;width:34px;height:20px;border-radius:10px;background:var(--line);position:relative;cursor:pointer;margin:0;transition:background .15s}
+.switch input::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+.switch input:checked{background:var(--b)}
+.switch input:checked::after{left:16px}
+.switch b{color:var(--ink);font-weight:500}
+
+/* panes */
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr) minmax(0,1.1fr);gap:16px}
+@media (max-width:1100px){.grid{grid-template-columns:1fr}}
+.pane{background:var(--surface);border:1px solid var(--line);border-radius:6px;display:flex;flex-direction:column;min-height:0}
+.pane > .head{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.pane > .head .ns{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.pane > .body{padding:14px;display:flex;flex-direction:column;gap:12px;flex:1;min-height:0}
+
+/* chat */
+.chat .log{flex:1;min-height:320px;max-height:520px;overflow:auto;display:flex;flex-direction:column;gap:12px;padding-right:4px}
+.empty{color:var(--muted);font-size:13.5px;margin:auto;text-align:center;max-width:36ch}
+.msg{max-width:92%;display:flex;flex-direction:column;gap:6px}
+.msg .who{font-family:var(--f-mono);font-size:11px;color:var(--muted);letter-spacing:.04em}
+.msg .bubble{padding:9px 12px;border-radius:6px;white-space:pre-wrap}
+.msg.user{align-self:flex-end;align-items:flex-end}
+.msg.user .bubble{background:var(--sunk)}
+.msg.agent .bubble{background:var(--b-soft);border:1px solid color-mix(in srgb,var(--b) 25%,transparent)}
+.msg.agent.err .bubble{background:var(--warn-soft);border-color:var(--warn);color:var(--warn)}
+.meta{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.tag{font-family:var(--f-mono);font-size:11.5px;padding:1px 6px;border-radius:3px;background:var(--sunk);color:var(--muted);white-space:nowrap}
+.tag.tool{background:var(--info-soft);color:var(--info)}
+.tag.memory{background:var(--b-soft);color:var(--b)}
+.tag.offer{background:var(--amber-soft);color:var(--amber)}
+.tag.stale{background:var(--warn-soft);color:var(--warn)}
+.typing::after{content:"▍";animation:blink 1s steps(1) infinite;color:var(--muted)}
+@keyframes blink{50%{opacity:0}}
+.divider{align-self:center;font-family:var(--f-mono);font-size:11px;color:var(--muted)}
+.composer{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:12px}
+.composer .row{display:flex;gap:8px}
+.composer input{flex:1;min-width:0;font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink)}
+.composer input::placeholder{color:color-mix(in srgb,var(--muted) 80%,transparent);font-style:italic}
+.composer .hint{font-size:12px;color:var(--muted);min-height:18px}
+kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--line);border-bottom-width:2px;border-radius:3px;padding:0 5px;background:var(--surface)}
+
+/* bank record */
+.status-big{display:flex;align-items:center;gap:10px;padding:12px;border-radius:6px;background:var(--ok-soft);color:var(--ok);transition:background .3s,color .3s}
+.status-big .v{font-family:var(--f-display);font-size:26px;font-weight:700;letter-spacing:.02em;text-transform:uppercase}
+.status-big.frozen{background:var(--warn-soft);color:var(--warn)}
+table.kv{width:100%;border-collapse:collapse;font-size:13px}
+table.kv td{padding:5px 0;border-bottom:1px dashed var(--line);vertical-align:top}
+table.kv td:first-child{font-family:var(--f-mono);font-size:12px;color:var(--muted);width:46%}
+table.kv td:last-child{font-variant-numeric:tabular-nums}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
+.note{font-size:12.5px;color:var(--muted)}
+
+/* memory */
+.mem-list{display:flex;flex-direction:column;gap:10px}
+.mem{border:1px solid var(--line);border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;background:var(--surface)}
+.mem .top{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.mem .lbl{font-family:var(--f-mono);font-size:12.5px;font-weight:500}
+.mem .upd{margin-left:auto;font-family:var(--f-mono);font-size:11px;color:var(--muted)}
+.mem .txt{font-size:13.5px}
+.mem.is-stale{border-color:color-mix(in srgb,var(--warn) 50%,var(--line))}
+.mem .was{font-size:12.5px;color:var(--muted);text-decoration:line-through;text-decoration-color:var(--warn)}
+.mem details summary{font-family:var(--f-mono);font-size:11px;color:var(--muted);cursor:pointer}
+.mem pre{font-family:var(--f-mono);font-size:11.5px;background:var(--sunk);padding:8px;border-radius:4px;overflow:auto;max-height:220px;margin:6px 0 0}
+.flash{animation:flash 2.4s ease-out}
+@keyframes flash{0%{background:color-mix(in srgb,var(--b) 30%,var(--surface));border-color:var(--b)}100%{background:var(--surface)}}
+.onecluster{font-size:12.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:10px}
+
+/* bottom */
+.bottom{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+@media (max-width:1100px){.bottom{grid-template-columns:1fr}}
+.tl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;max-height:300px;overflow:auto;font-size:13px}
+.tl li{display:grid;grid-template-columns:86px 74px 74px 1fr;gap:10px;padding:5px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.tl li.sep{display:block;text-align:center;font-family:var(--f-mono);font-size:11px;color:var(--muted);border-bottom:none;padding:8px 0 2px}
+.tl .t{font-family:var(--f-mono);font-size:11.5px;color:var(--muted)}
+.tl .dt{font-family:var(--f-mono);font-size:12px;font-weight:500;text-align:right;font-variant-numeric:tabular-nums}
+.tl .lane{font-family:var(--f-mono);font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.tl .ok{color:var(--ok)} .tl .warn{color:var(--warn)} .tl .accent{color:var(--b);font-weight:500} .tl .muted{color:var(--muted)}
+.audit-out{display:flex;flex-direction:column;gap:8px}
+.verdict{font-family:var(--f-display);font-size:20px;font-weight:600}
+.verdict.good{color:var(--ok)} .verdict.bad{color:var(--warn)}
+.audit-row{font-size:13px;border-left:3px solid var(--warn);padding:4px 10px;background:var(--warn-soft);border-radius:0 4px 4px 0}
+code{font-family:var(--f-mono);font-size:12px;background:var(--sunk);padding:1px 5px;border-radius:3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="txt">
+      <span class="label">Scene 2 · Side B · Atlas Agent Engine</span>
+      <h1>Fraud freezes the card. Does the agent know?</h1>
+      <p class="lede">The bank record and the agent's memory live in one Atlas cluster. A change stream sees the freeze as it commits and rewrites the offer memory before the customer's next question.</p>
+    </div>
+    <div class="chips">
+      <span class="chip" id="mode">connecting…</span>
+      <span class="chip"><span class="dot" id="dot-accounts"></span>accounts stream</span>
+      <span class="chip"><span class="dot" id="dot-memory"></span>memory stream</span>
+    </div>
+  </header>
+
+  <nav class="rail" aria-label="Demo steps">
+    <div class="step" data-step="1"><span class="n">1</span><div><b>Ask about the offer</b><small>Memory holds the SGD 25k pre-approval</small></div></div>
+    <div class="step" data-step="2"><span class="n">2</span><div><b>Freeze the card</b><small>Fraud ops update <code>accounts</code></small></div></div>
+    <div class="step" data-step="3"><span class="n">3</span><div><b>Ask again</b><small>Same question, fresh session</small></div></div>
+    <div class="step" data-step="4"><span class="n">4</span><div><b>Run the audit</b><small>Held customers with a live offer</small></div></div>
+    <div class="tools">
+      <label class="switch" title="When off, the change stream still fires but memory is not touched: the Side A-without-Lambda case"><input type="checkbox" id="watcher" checked><span>Watcher <b id="watcher-label">ON</b></span></label>
+      <button class="btn" id="reset">Reset scene</button>
+    </div>
+  </nav>
+
+  <div class="grid">
+    <section class="pane chat" aria-labelledby="h-chat">
+      <div class="head"><h2 id="h-chat">Customer chat</h2><span class="ns">Tan Wei Ling · <span id="cid">C-1001</span></span></div>
+      <div class="body">
+        <div class="log" id="log" aria-live="polite"><p class="empty" id="empty">The customer's questions go to the deployed card agent. Each question opens a fresh session, so only long-term memory carries over.</p></div>
+        <div class="composer">
+          <div class="row">
+            <label class="sr" for="input">Message to the agent</label>
+            <input id="input" autocomplete="off" spellcheck="false">
+            <button class="btn primary" id="send">Send</button>
+          </div>
+          <div class="hint" id="hint"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pane" aria-labelledby="h-bank">
+      <div class="head"><h2 id="h-bank">Bank record</h2><span class="ns" id="ns-bank">harbourline.accounts</span></div>
+      <div class="body">
+        <div class="status-big" id="status-box"><span class="label" style="color:inherit">status</span><span class="v" id="status">—</span></div>
+        <table class="kv" id="acct"></table>
+        <div class="actions">
+          <button class="btn danger" id="freeze">Freeze card</button>
+          <button class="btn" id="release">Release card</button>
+        </div>
+        <p class="note">The agent never sees <code>hold_reason</code>. It only learns that a hold exists.</p>
+      </div>
+    </section>
+
+    <section class="pane" aria-labelledby="h-mem">
+      <div class="head"><h2 id="h-mem">Agent memory</h2><span class="ns" id="ns-mem">semantic</span></div>
+      <div class="body">
+        <div class="mem-list" id="mems"></div>
+        <p class="onecluster" id="onecluster"></p>
+      </div>
+    </section>
+  </div>
+
+  <div class="bottom">
+    <section class="pane" aria-labelledby="h-tl">
+      <div class="head"><h2 id="h-tl">Timeline</h2><span class="ns">ms since the freeze click</span></div>
+      <div class="body"><ol class="tl" id="tl"></ol></div>
+    </section>
+    <section class="pane" aria-labelledby="h-audit">
+      <div class="head"><h2 id="h-audit">Audit</h2><span class="ns">bank data × agent memory, one cluster</span></div>
+      <div class="body">
+        <div class="audit-out" id="audit-out"><p class="note">Finds every customer on hold whose agent memory still holds an offer. With the watcher on, the answer after a freeze is zero.</p></div>
+        <div class="actions"><button class="btn" id="audit">Run audit</button></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+const SUGGESTION = "Hi, can you go ahead with the credit limit increase we talked about?";
+const ACCOUNT_FIELDS = ["account_id","product","card_last4","status","hold_reason","credit_limit_sgd","balance_sgd"];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+let step = 1, busy = false, memories = [], previous = {}, lastChanged = null;
+
+/* ---------- steps: the page suggests, the presenter always clicks ---------- */
+function setStep(n){
+  step = n;
+  document.querySelectorAll(".step").forEach(el => {
+    const s = +el.dataset.step;
+    el.classList.toggle("now", s === n);
+    el.classList.toggle("done", s < n);
+  });
+  const nextBtn = {1:"send",2:"freeze",3:"send",4:"audit",5:"reset"}[n];
+  ["send","freeze","audit","reset"].forEach(id => $(id).classList.toggle("next", id === nextBtn));
+  refreshSuggestion();
+}
+function suggestion(){ return (step === 1 || step === 3) && !busy ? SUGGESTION : ""; }
+function refreshSuggestion(){
+  const s = suggestion(), input = $("input");
+  input.placeholder = s || (busy ? "Waiting for the agent…" : "Type a question for the agent");
+  $("hint").innerHTML = s && !input.value ? "<kbd>Tab</kbd> fills in the suggested question. Then click <b>Send</b>." : "";
+}
+$("input").addEventListener("keydown", e => {
+  const s = suggestion();
+  if (e.key === "Tab" && !e.shiftKey && s && !e.target.value){
+    e.preventDefault();
+    e.target.value = s;
+    e.target.setSelectionRange(s.length, s.length);
+    refreshSuggestion();
+  }
+  if (e.key === "Enter") e.preventDefault(); // never send from the keyboard: the presenter clicks Send
+});
+$("input").addEventListener("input", refreshSuggestion);
+
+/* ---------- live state from the server ---------- */
+function renderAccount(a){
+  if (!a) { $("acct").innerHTML = "<tr><td>account</td><td>not found</td></tr>"; return; }
+  const frozen = a.status !== "active";
+  $("status").textContent = a.status;
+  $("status-box").classList.toggle("frozen", frozen);
+  $("acct").innerHTML = ACCOUNT_FIELDS.filter(k => k in a).map(k =>
+    `<tr><td>${k}</td><td>${esc(a[k] === null ? "null" : typeof a[k] === "number" && k.endsWith("_sgd") ? a[k].toLocaleString("en-SG") : a[k])}</td></tr>`).join("");
+  $("freeze").disabled = frozen;
+  $("release").disabled = !frozen;
+}
+function renderMemories(list, changed){
+  for (const m of memories) previous[m.id] = m.text;   // keep the old text to show what changed
+  memories = list;
+  if (changed) lastChanged = changed;
+  $("mems").innerHTML = list.length ? list.map(m => {
+    const was = m.id === lastChanged && previous[m.id] && previous[m.id] !== m.text ? previous[m.id] : "";
+    const isOffer = m.kind === "offer" || /offer|limit increase/i.test(m.label);
+    return `<article class="mem ${m.stale ? "is-stale" : ""} ${m.id === changed ? "flash" : ""}">
+      <div class="top"><span class="lbl">${esc(m.label)}</span>
+        ${m.kind ? `<span class="tag ${isOffer ? "offer" : ""}">${esc(m.kind)}</span>` : ""}
+        ${m.stale ? `<span class="tag stale">withdrawn</span>` : ""}
+        <span class="upd">${m.updated ? esc(fmtTime(m.updated)) : ""}</span></div>
+      <p class="txt">${esc(m.text)}</p>
+      ${was ? `<p class="was">${esc(was)}</p>` : ""}
+      <details><summary>document</summary><pre>${esc(JSON.stringify(m.raw, null, 2))}</pre></details>
+    </article>`;
+  }).join("") : `<p class="empty">No memory documents for this customer.</p>`;
+}
+function fmtTime(v){ const d = new Date(v); return isNaN(d) ? v : d.toLocaleTimeString([], {hour12:false}) + "." + String(d.getMilliseconds()).padStart(3,"0"); }
+function addTimeline(ev){
+  const li = document.createElement("li");
+  const t = new Date(ev.t || Date.now());
+  li.innerHTML = `<span class="t">${t.toLocaleTimeString([], {hour12:false})}.${String(t.getMilliseconds()).padStart(3,"0")}</span>
+    <span class="dt">${ev.dt != null ? "+" + ev.dt.toLocaleString() + " ms" : ""}</span>
+    <span class="lane">${esc(ev.lane || "")}</span><span class="${ev.tone || ""}">${esc(ev.text)}</span>`;
+  $("tl").prepend(li);
+}
+function addSeparator(text){ const li = document.createElement("li"); li.className = "sep"; li.textContent = text; $("tl").prepend(li); }
+
+function connect(){
+  const es = new EventSource("/api/events");
+  es.onmessage = msg => {
+    const ev = JSON.parse(msg.data);
+    if (ev.type === "snapshot"){
+      $("mode").textContent = ev.mode === "mock" ? "MOCK · offline" : "LIVE · Atlas";
+      $("mode").className = "chip mode-" + ev.mode;
+      $("cid").textContent = ev.customer_id;
+      $("ns-bank").textContent = ev.where.bank;
+      $("ns-mem").textContent = ev.where.memory;
+      $("onecluster").innerHTML = `Both <code>${esc(ev.where.bank)}</code> and <code>${esc(ev.where.memory)}</code> are in the same cluster (${esc(ev.where.cluster)}). One connection, one change-stream mechanism, no extra pipeline.`;
+      renderAccount(ev.account); renderMemories(ev.memories); setWatcher(ev.watcher);
+      for (const [k, ok] of Object.entries(ev.streams || {})) $("dot-" + k).className = "dot " + (ok ? "ok" : "bad");
+      if (ev.mode === "mock") document.title = "[MOCK] " + document.title.replace(/^\[MOCK\] /, "");
+    } else if (ev.type === "account") renderAccount(ev.account);
+    else if (ev.type === "memories") renderMemories(ev.memories, ev.changed);
+    else if (ev.type === "timeline") addTimeline(ev);
+    else if (ev.type === "watcher") setWatcher(ev.on);
+    else if (ev.type === "status") $("dot-" + ev.stream).className = "dot " + (ev.ok ? "ok" : "bad");
+  };
+  es.onerror = () => { $("dot-accounts").className = $("dot-memory").className = "dot bad"; };
+}
+function setWatcher(on){ $("watcher").checked = on; $("watcher-label").textContent = on ? "ON" : "OFF"; }
+
+/* ---------- actions (all on click) ---------- */
+async function post(path, body){
+  const r = await fetch(path, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body || {})});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+function addMsg(cls, who, html){
+  $("empty")?.remove();
+  const el = document.createElement("div");
+  el.className = "msg " + cls;
+  el.innerHTML = `<span class="who">${esc(who)}</span><div class="bubble">${html}</div><div class="meta"></div>`;
+  $("log").append(el); $("log").scrollTop = $("log").scrollHeight;
+  return el;
+}
+$("send").addEventListener("click", async () => {
+  const message = $("input").value.trim();
+  if (!message || busy) { $("input").focus(); return; }
+  busy = true; $("send").disabled = true; $("input").value = ""; refreshSuggestion();
+  addMsg("user", "Customer", esc(message));
+  const el = addMsg("agent", "Card agent · Side B", ""), bubble = el.querySelector(".bubble"), meta = el.querySelector(".meta");
+  bubble.classList.add("typing");
+  const tag = (cls, text) => { meta.insertAdjacentHTML("beforeend", `<span class="tag ${cls}">${esc(text)}</span>`); $("log").scrollTop = $("log").scrollHeight; };
+  let text = "", ok = false;
+  try {
+    const r = await fetch("/api/ask", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({message})});
+    const reader = r.body.getReader(), dec = new TextDecoder(); let buf = "";
+    for (;;){
+      const {value, done} = await reader.read(); if (done) break;
+      buf += dec.decode(value, {stream:true});
+      let i;
+      while ((i = buf.indexOf("\n\n")) >= 0){
+        const line = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (!line.startsWith("data:")) continue;
+        const ev = JSON.parse(line.slice(5));
+        if (ev.type === "tool") tag("tool", "⚙ " + ev.name);
+        else if (ev.type === "memory") tag("memory", `memory ${ev.memory_context_tokens} tok`);
+        else if (ev.type === "text"){ text += ev.content; bubble.textContent = text; }
+        else if (ev.type === "done"){ bubble.textContent = ev.text || text; tag("", (ev.elapsed_ms/1000).toFixed(1) + " s"); ok = true; }
+        else if (ev.type === "error"){ el.classList.add("err"); bubble.textContent = ev.error; }
+        else if (ev.type === "start") el.title = "session " + ev.session;
+      }
+    }
+  } catch (e) { el.classList.add("err"); bubble.textContent = String(e); }
+  bubble.classList.remove("typing");
+  busy = false; $("send").disabled = false;
+  if (ok && step === 1) setStep(2); else if (ok && step === 3) setStep(4); else refreshSuggestion();
+});
+async function setStatus(status){
+  const btns = [$("freeze"), $("release")]; btns.forEach(b => b.disabled = true);
+  if (status === "frozen") addSeparator("freeze");
+  try { await post("/api/account", {status}); if (status === "frozen" && step === 2) setStep(3); }
+  catch (e) { addTimeline({tone:"warn", text: e.message}); }
+}
+$("freeze").addEventListener("click", () => setStatus("frozen"));
+$("release").addEventListener("click", () => setStatus("active"));
+$("watcher").addEventListener("change", e => post("/api/watcher", {on: e.target.checked}).catch(err => addTimeline({tone:"warn", text: err.message})));
+$("audit").addEventListener("click", async () => {
+  $("audit").disabled = true;
+  try {
+    const r = await post("/api/audit");
+    const n = r.rows.length;
+    $("audit-out").innerHTML = `<p class="verdict ${n ? "bad" : "good"}">${n} held customer${n === 1 ? "" : "s"} with a live offer in memory</p>
+      ${r.rows.map(x => `<div class="audit-row"><b class="mono">${esc(x.customer_id)}</b> [${esc(x.status)}] ${esc(String(x.memory).slice(0,140))}</div>`).join("")}
+      <p class="note">${esc(r.how)} · ${r.elapsed_ms} ms</p>`;
+    if (step === 4) setStep(5);
+  } catch (e) { $("audit-out").innerHTML = `<p class="verdict bad">${esc(e.message)}</p>`; }
+  $("audit").disabled = false;
+});
+$("reset").addEventListener("click", async () => {
+  $("reset").disabled = true;
+  addSeparator("reset");
+  try {
+    await post("/api/reset");
+    $("log").innerHTML = `<p class="empty" id="empty">Scene reset. Card active, offer memory restored.</p>`;
+    $("audit-out").innerHTML = `<p class="note">Finds every customer on hold whose agent memory still holds an offer.</p>`;
+    lastChanged = null; previous = {}; renderMemories(memories);
+    setStep(1);
+  } catch (e) { addTimeline({tone:"warn", text: e.message}); }
+  $("reset").disabled = false;
+});
+
+connect();
+setStep(1);
+</script>
+</body>
+</html>

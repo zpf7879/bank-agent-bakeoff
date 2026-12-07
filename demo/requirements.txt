@@ -9,3 +9,6 @@ langchain-core>=0.3
 # Atlas Agent Engine memory SDK comes from the platform's private registry:
 #   pip install agent-engine-sdk-memory \
 #     --extra-index-url "https://ignore:$ACCESS_TOKEN@agentengine.mongodb.com/api/v1/packages/python/simple"
+# Web demo (demo/web/server.py)
+fastapi>=0.110
+uvicorn>=0.29
