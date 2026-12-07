@@ -16,6 +16,7 @@ import json
 import sys
 import threading
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -85,16 +86,14 @@ def create_app(mock: bool) -> FastAPI:
 
         backend = LiveBackend(bus, CUSTOMER_ID)
 
-    app = FastAPI(title="Card Agent Bake-off · Scene 2 · Side B")
-
-    @app.on_event("startup")
-    async def _startup() -> None:
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
         bus.bind(asyncio.get_running_loop())
         await asyncio.to_thread(backend.start)
-
-    @app.on_event("shutdown")
-    def _shutdown() -> None:
+        yield
         backend.stop()
+
+    app = FastAPI(title="Card Agent Bake-off · Scene 2 · Side B", lifespan=lifespan)
 
     @app.get("/")
     def index() -> FileResponse:
