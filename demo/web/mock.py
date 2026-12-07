@@ -17,9 +17,10 @@ from datetime import datetime, timezone
 from typing import Any, Iterator
 
 from _common import seed
-from audit_join import OFFER_RX
+from audit_join import OFFER_RX, query_text
 
-MEM_DB, MEM_COLL = "mdb_memory_mock", "semantic"
+# Rehearse the recommended setup: MONGOMEM_DB_NAME=harbourline, so the audit is one $lookup.
+MEM_DB, MEM_COLL = "harbourline", "semantic"
 
 
 def _now() -> str:
@@ -137,8 +138,6 @@ class MockBackend:
                           "text": f"Watcher switched {'ON' if on else 'OFF'}"})
 
     def audit(self) -> dict[str, Any]:
-        from live import audit_query
-
         ms = _sleep_ms(30, 70)
         with self._lock:
             acct = self._account
@@ -148,8 +147,8 @@ class MockBackend:
                 {"customer_id": self.cid, "status": acct["status"], "hold_reason": acct["hold_reason"], "offers": offers}]
         rows = [{"customer_id": h["customer_id"], "status": h["status"], "memory": o["text"]}
                 for h in held for o in h["offers"] if not o["stale"]]
-        return {"rows": rows, "held": held, "how": "two queries, one cluster", "elapsed_ms": ms,
-                "query": audit_query("harbourline", MEM_DB, MEM_COLL, "user_id", "text")}
+        return {"rows": rows, "held": held, "how": "one $lookup", "elapsed_ms": ms,
+                "query": query_text(MEM_DB, MEM_COLL, "user_id", "text")}
 
     def reset(self) -> None:
         self.set_status("active")

@@ -84,18 +84,47 @@ def held_report(client: MongoClient, mem_db: str, coll: str, user_field: str, te
     "checked N held customers, all clean" rather than an empty answer.
     """
     bank, mem = client[BANK_DB], client[mem_db][coll]
-    held = list(bank.accounts.find({"status": {"$ne": "active"}},
-                                   {"_id": 0, "customer_id": 1, "status": 1, "hold_reason": 1}))
-    offers: dict[str, list[dict]] = {}
-    for m in mem.find({user_field: {"$in": [h["customer_id"] for h in held]},
-                       text_field: {"$regex": OFFER_RX.pattern, "$options": "i"}}):
+    held_fields = {"_id": 0, "customer_id": 1, "status": 1, "hold_reason": 1}
+    mentions_offer = {text_field: {"$regex": OFFER_RX.pattern, "$options": "i"}}
+
+    def offer(m: dict) -> dict:
         meta = m.get("metadata") or {}
-        offers.setdefault(m[user_field], []).append({
-            "label": m.get("label") or meta.get("label") or "",
-            "text": m.get(text_field) or "",
-            "stale": bool(meta.get("stale")),
-        })
+        return {"label": m.get("label") or meta.get("label") or "", "text": m.get(text_field) or "",
+                "stale": bool(meta.get("stale"))}
+
+    if mem_db == BANK_DB:  # same database: join on the server, stale offers included
+        rows = bank.accounts.aggregate([
+            {"$match": {"status": {"$ne": "active"}}},
+            {"$lookup": {"from": coll, "localField": "customer_id", "foreignField": user_field,
+                         "pipeline": [{"$match": mentions_offer}], "as": "mem"}},
+            {"$project": {**held_fields, "mem": 1}},
+        ])
+        return [{**{k: r.get(k) for k in ("customer_id", "status", "hold_reason")},
+                 "offers": [offer(m) for m in r.get("mem", [])]} for r in rows]
+
+    held = list(bank.accounts.find({"status": {"$ne": "active"}}, held_fields))
+    offers: dict[str, list[dict]] = {}
+    for m in mem.find({user_field: {"$in": [h["customer_id"] for h in held]}, **mentions_offer}):
+        offers.setdefault(m[user_field], []).append(offer(m))
     return [{**h, "offers": offers.get(h["customer_id"], [])} for h in held]
+
+
+def query_text(mem_db: str, coll: str, user_field: str, text_field: str) -> str:
+    """find_stale() as it would be typed in mongosh, in whichever form it runs."""
+    match = (f"{{ {text_field}: /{OFFER_RX.pattern}/i, \"metadata.stale\": {{ $ne: true }} }}")
+    if mem_db == BANK_DB:
+        return (f"{BANK_DB}.accounts.aggregate([\n"
+                f"  {{ $match: {{ status: {{ $ne: \"active\" }} }} }},\n"
+                f"  {{ $lookup: {{\n"
+                f"      from: \"{coll}\", localField: \"customer_id\", foreignField: \"{user_field}\",\n"
+                f"      pipeline: [{{ $match: {match} }}],\n"
+                f"      as: \"mem\" }} }},\n"
+                f"  {{ $unwind: \"$mem\" }}\n"
+                f"])")
+    return (f"// memory is in {mem_db}, bank data in {BANK_DB}: $lookup can't cross databases\n"
+            f"held = {BANK_DB}.accounts.find({{ status: {{ $ne: \"active\" }} }})\n"
+            f"{mem_db}.{coll}.find({{ {user_field}: {{ $in: held.customer_id }},\n"
+            f"  {match[2:-2]} }})")
 
 
 def audit(client: MongoClient, mem_db: str, coll: str, user_field: str, text_field: str) -> None:
