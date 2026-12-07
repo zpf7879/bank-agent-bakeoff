@@ -19,7 +19,7 @@ import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -76,7 +76,8 @@ def sse(event: dict[str, Any]) -> str:
     return f"data: {json.dumps(event, default=str)}\n\n"
 
 
-def create_app(mock: bool) -> FastAPI:
+def create_app(mock: bool, stopping: Callable[[], bool] = lambda: False) -> FastAPI:
+    """stopping() turns true when the server begins shutting down (Ctrl+C)."""
     bus = Bus()
     if mock:
         from mock import MockBackend
@@ -106,13 +107,20 @@ def create_app(mock: bool) -> FastAPI:
         snapshot = await asyncio.to_thread(backend.snapshot)
 
         async def stream():
+            # Check for shutdown every second: uvicorn waits for open connections before it
+            # exits, and this stream never closes on its own, so Ctrl+C would hang.
+            idle = 0
             try:
                 yield sse({"type": "snapshot", **snapshot})
-                while not await request.is_disconnected():
+                while not stopping() and not await request.is_disconnected():
                     try:
-                        yield sse(await asyncio.wait_for(q.get(), timeout=15))
+                        yield sse(await asyncio.wait_for(q.get(), timeout=1))
+                        idle = 0
                     except asyncio.TimeoutError:
-                        yield ": keep-alive\n\n"
+                        idle += 1
+                        if idle >= 15:
+                            idle = 0
+                            yield ": keep-alive\n\n"
             finally:
                 bus.unsubscribe(q)
 
@@ -225,7 +233,16 @@ def main() -> None:
         sys.exit("Live mode can't start:\n  - " + "\n  - ".join(problems)
                  + "\nFix these, or rehearse offline with --mock.")
     print(f"Scene 2 demo ({'MOCK' if args.mock else 'LIVE'}) on http://{args.host}:{args.port}")
-    uvicorn.run(create_app(args.mock), host=args.host, port=args.port, log_level="warning")
+    server: uvicorn.Server | None = None
+    app = create_app(args.mock, stopping=lambda: bool(server and server.should_exit))
+    # timeout_graceful_shutdown: don't wait longer than this for a question still in flight to the agent.
+    server = uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.port, log_level="warning",
+                                           timeout_graceful_shutdown=3))
+    try:
+        server.run()
+    except KeyboardInterrupt:  # uvicorn re-raises Ctrl+C after it has shut down cleanly
+        pass
+    print("Stopped.")
 
 
 if __name__ == "__main__":
