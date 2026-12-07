@@ -84,7 +84,10 @@ class SideB:
             json={"message": message, "customer_id": customer_id},
             timeout=httpx.Timeout(30, read=300),
         ) as resp:
-            resp.raise_for_status()
+            if resp.is_error:  # keep the platform's explanation, raise_for_status drops it
+                body = resp.read().decode("utf-8", "replace").strip()
+                raise RuntimeError(f"Agent Engine returned {resp.status_code} {resp.reason_phrase}"
+                                   + (f": {body[:500]}" if body else ""))
             for line in resp.iter_lines():
                 if line.startswith("data:"):
                     yield json.loads(line[5:].strip() or "{}")

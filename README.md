@@ -150,7 +150,7 @@ agentengine secret set VOYAGE_API_KEY        # project-scoped by default
 agentengine secret set LLM_API_KEY --sync    # Anthropic key: the agent and memory extraction both read it
 agentengine memory configure && agentengine memory apply
 ```
-Use an M10 or larger cluster in AWS Singapore. Database auditing, which Scene 1 relies on, needs a dedicated tier.
+Use an M10 or larger cluster in AWS `us-east-1`, the region Agent Engine runs in (see step 2.4). Database auditing, which Scene 1 relies on, needs a dedicated tier.
 **Watch:** if the deployed agent can't reach the bank collections, run `agentengine atlas link` so the cluster is on the agent's egress policy.
 
 **2.3 Seed and deploy.**
@@ -170,7 +170,8 @@ python side_b_atlas/scripts/seed_memory.py    # run once (procedures are create-
 python side_b_atlas/scripts/audit_join.py --inspect
 ```
 Why: the memory collection layout isn't documented in the preview. Put the semantic collection name, user field and text field into `.env` (`MEMORY_SEMANTIC_COLL`, `MEMORY_USER_FIELD`, `MEMORY_TEXT_FIELD`).
-**Optional:** set `MONGOMEM_DB_NAME=harbourline` before deploying so memory lives in the bank database. Then the Scene 2 audit runs as a single `$lookup`.
+Memory lives in its own database, `mdb_memory_<project-id>`, in the same cluster (collection `memory_semantic`, fields `user_id` and `content`). The platform has no setting to put it in the bank database, so the Scene 2 audit runs as two queries over one connection: `$lookup` can't join across databases. Memories are versioned; the audit reads only the current version (`is_latest`).
+**Watch:** Agent Engine runs in AWS `us-east-1`, and it keeps both memory and its own orchestration state in this cluster. Put the cluster in `us-east-1` too: a cluster in another region adds a round trip across the world to every step, which took a single question to about a minute in testing.
 
 **2.5 Smoke-test.** Set `AE_PROJECT_ID` and `AE_WORKSPACE_ID` (from `agentengine workspace list`), then:
 ```bash

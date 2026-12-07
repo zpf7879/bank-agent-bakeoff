@@ -177,7 +177,7 @@ code{font-family:var(--f-mono);font-size:12px;background:var(--sunk);padding:1px
   <nav class="rail" aria-label="Demo steps">
     <div class="step" data-step="1"><span class="n">1</span><div><b>Ask about the limit</b><small>The agent recalls the SGD 25k pre-approval from memory</small></div></div>
     <div class="step" data-step="2"><span class="n">2</span><div><b>Freeze the card</b><small>Fraud ops update <code>accounts</code></small></div></div>
-    <div class="step" data-step="3"><span class="n">3</span><div><b>Take up the offer</b><small>Fresh session: only memory carries over</small></div></div>
+    <div class="step" data-step="3"><span class="n">3</span><div><b>Take up the offer</b><small>Same conversation, after the freeze</small></div></div>
     <div class="step" data-step="4"><span class="n">4</span><div><b>Run the audit</b><small>Held customers with a live offer</small></div></div>
     <div class="tools">
       <label class="switch" title="When off, the change stream still fires but memory is not touched: the Side A-without-Lambda case"><input type="checkbox" id="watcher" checked><span>Watcher <b id="watcher-label">ON</b></span></label>
@@ -189,7 +189,7 @@ code{font-family:var(--f-mono);font-size:12px;background:var(--sunk);padding:1px
     <section class="pane chat" aria-labelledby="h-chat">
       <div class="head"><h2 id="h-chat">Customer chat</h2><span class="ns">Tan Wei Ling · <span id="cid">C-1001</span></span></div>
       <div class="body">
-        <div class="log" id="log" aria-live="polite"><p class="empty" id="empty">The customer's questions go to the deployed card agent. Each question opens a fresh session, so only long-term memory carries over.</p></div>
+        <div class="log" id="log" aria-live="polite"><p class="empty" id="empty">The customer's questions go to the deployed card agent. Both questions are one conversation; Reset scene starts a new one.</p></div>
         <div class="composer">
           <div class="row">
             <label class="sr" for="input">Message to the agent</label>

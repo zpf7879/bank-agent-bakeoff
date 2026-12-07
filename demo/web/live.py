@@ -18,6 +18,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Iterator
 
+from bson import ObjectId
 from pymongo import MongoClient
 
 import audit_join
@@ -27,6 +28,8 @@ from stale_watcher import PIPELINE as ACCOUNT_PIPELINE
 from stale_watcher import withdraw_offer
 
 TOKEN_TTL_S = 3000  # service-account tokens last one hour; renew early
+# Fields the memory service updates when a memory is only read (retrieval counters).
+READ_FIELDS = {"access_count", "last_accessed_at", "updated_at"}
 
 
 def _ms(since: float) -> int:
@@ -62,6 +65,9 @@ class LiveBackend:
         self.memories_coll = None
         self.agent = SideB()
         self.watcher_on = True
+        # One agent session per demo run: Agent Engine reserves an agent instance per active
+        # session for several minutes, and the pool is small. Reset starts a new run.
+        self.session = f"bakeoff-web-{uuid.uuid4().hex}"
         self.streams = {"accounts": False, "memory": False}
         self._stop = threading.Event()
         self._mem_client: Any = None
@@ -94,13 +100,28 @@ class LiveBackend:
     def account(self) -> dict[str, Any] | None:
         return _plain(self.bank.accounts.find_one({"customer_id": self.cid}, {"_id": 0}))
 
+    def _label(self, doc: dict[str, Any]) -> str:
+        """A memory's own label. A newer version written by upsert gets an auto label
+        (sem_xxxxxxxx) from the platform, so take the label of the first version."""
+        label = doc.get("label") or (doc.get("metadata") or {}).get("label") or ""
+        lineage = str(doc.get("memory_lineage_id") or "")  # stored as a string, _id is an ObjectId
+        if label.startswith("sem_") and lineage and lineage != str(doc.get("_id")) and ObjectId.is_valid(lineage):
+            first = self.memories_coll.find_one({"_id": ObjectId(lineage)}, {"label": 1}) or {}
+            label = first.get("label") or label
+        return label or "(no label)"
+
+    @staticmethod
+    def _key(doc: dict[str, Any]) -> str:
+        # Stays the same across versions, so the page can show the old text next to the new.
+        return str(doc.get("memory_lineage_id") or doc.get("_id"))
+
     def memories(self) -> list[dict[str, Any]]:
         out = []
-        for doc in self.memories_coll.find({self.user_field: self.cid}).limit(50):
+        for doc in self.memories_coll.find({self.user_field: self.cid, **audit_join.CURRENT}).limit(50):
             meta = doc.get("metadata") or {}
             out.append({
-                "id": str(doc.get("_id")),
-                "label": doc.get("label") or meta.get("label") or doc.get("key") or "(no label)",
+                "id": self._key(doc),
+                "label": self._label(doc),
                 "text": doc.get(self.text_field) or "",
                 "kind": meta.get("kind") or doc.get("memory_type") or "",
                 "stale": bool(meta.get("stale")),
@@ -179,12 +200,25 @@ class LiveBackend:
 
     def _on_memory_change(self, change: dict[str, Any]) -> None:
         doc = change.get("fullDocument") or {}
-        label = doc.get("label") or (doc.get("metadata") or {}).get("label") or ""
-        self.bus.publish({"type": "memories", "memories": self.memories(), "changed": str(doc.get("_id", "")),
-                          "op": change.get("operationType")})
+        op = change.get("operationType")
+        label = self._label(doc) if doc else ""
+        self.bus.publish({"type": "memories", "memories": self.memories(), "changed": self._key(doc) if doc else "",
+                          "op": op})
+        # An upsert that changes the text makes a new version: the old one is updated to is_latest=false,
+        # then the new one is inserted.
+        changed = set((change.get("updateDescription") or {}).get("updatedFields") or {})
+        if op == "update" and changed and changed <= READ_FIELDS:
+            self.bus.publish({"type": "timeline", "tone": "muted", "lane": "memory",
+                              "text": f"Memory: '{label}' read by the agent"})
+            return
+        if op == "update" and doc.get("is_latest") is False:
+            what = f"version {doc.get('version')} of '{label}' marked superseded"
+        elif op == "insert" and (doc.get("version") or 1) > 1:
+            what = f"version {doc.get('version')} of '{label}' written"
+        else:
+            what = f"document {op}" + (f" ('{label}')" if label else "")
         self.bus.publish({"type": "timeline", "tone": "accent", "lane": "memory",
-                          "text": f"Memory document {change.get('operationType')} in {self.mem_db}.{self.coll_name}"
-                                  + (f" (label {label})" if label else "")})
+                          "text": f"Memory: {what} in {self.mem_db}.{self.coll_name}"})
 
     # ---- actions -------------------------------------------------------------
     def set_status(self, status: str) -> None:
@@ -218,12 +252,11 @@ class LiveBackend:
         offer = seed()["memories"]["offer"]
         self._hosted_memory().save_semantic(text=offer["text"], label=offer["label"], user_id=self.cid,
                                             metadata={"kind": offer["kind"], "customer_id": self.cid}, upsert=True)
-        self.bus.publish({"type": "timeline", "tone": "muted", "text": "Reset: card active, offer memory restored"})
+        self.session = f"bakeoff-web-{uuid.uuid4().hex}"
+        self.bus.publish({"type": "timeline", "tone": "muted", "text": "Reset: card active, offer memory restored, new agent session"})
 
     def ask(self, message: str) -> Iterator[dict[str, Any]]:
-        # A fresh session per question, like run_scene.py: the second ask must not see the first
-        # reply in short-term memory, or it would repeat the offer from the transcript, not from memory.
-        session = f"bakeoff-web-{uuid.uuid4().hex}"
+        session = self.session
         yield {"type": "start", "session": session}
         started = time.perf_counter()
         parts: list[str] = []

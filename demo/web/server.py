@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 import threading
 import time
@@ -131,7 +132,12 @@ def create_app(mock: bool) -> FastAPI:
                 for event in backend.ask(message):
                     yield sse(event)
             except Exception as exc:  # show the failure in the chat instead of a dead stream
-                yield sse({"type": "error", "error": f"{type(exc).__name__}: {exc}"})
+                text = f"{type(exc).__name__}: {exc}"
+                if "POOL_EXHAUSTED" in text:
+                    text = ("All agent instances are reserved by recent sessions (Agent Engine POOL_EXHAUSTED). "
+                            "Each session holds an instance for a few minutes after it ends. "
+                            "Wait a few minutes, then click Send again.")
+                yield sse({"type": "error", "error": text})
 
         return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-store"})
 
@@ -168,6 +174,42 @@ def create_app(mock: bool) -> FastAPI:
     return app
 
 
+LIVE_ENV = ("MONGODB_URI", "AE_PROJECT_ID", "AE_WORKSPACE_ID", "AE_CLIENT_ID", "AE_CLIENT_SECRET")
+
+
+def load_dotenv(path: Path) -> int:
+    """Read KEY=VALUE lines from .env, so the server also starts from cmd or PowerShell.
+
+    Variables already set in the shell win. No dependency: the format is the one .env.example uses.
+    """
+    if not path.exists():
+        return 0
+    count = 0
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.removeprefix("export ").split("=", 1)
+        key, value = key.strip(), value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        elif " #" in value:
+            value = value.split(" #", 1)[0].rstrip()
+        if key and key not in os.environ:
+            os.environ[key] = value
+            count += 1
+    return count
+
+
+def live_problems() -> list[str]:
+    problems = [f"{k} is not set" for k in LIVE_ENV if not os.getenv(k)]
+    try:
+        import agent_engine_sdk_memory  # noqa: F401
+    except ImportError:
+        problems.append("the memory SDK is not installed in this Python: pip install agent-engine-sdk-memory")
+    return problems
+
+
 def main() -> None:
     import uvicorn
 
@@ -176,6 +218,12 @@ def main() -> None:
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--host", default="127.0.0.1", help="keep on localhost: the server holds your Atlas credentials")
     args = p.parse_args()
+    loaded = load_dotenv(ROOT / ".env")
+    if loaded:
+        print(f"Loaded {loaded} setting(s) from {ROOT / '.env'}")
+    if not args.mock and (problems := live_problems()):
+        sys.exit("Live mode can't start:\n  - " + "\n  - ".join(problems)
+                 + "\nFix these, or rehearse offline with --mock.")
     print(f"Scene 2 demo ({'MOCK' if args.mock else 'LIVE'}) on http://{args.host}:{args.port}")
     uvicorn.run(create_app(args.mock), host=args.host, port=args.port, log_level="warning")
 

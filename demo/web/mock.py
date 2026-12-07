@@ -19,8 +19,8 @@ from typing import Any, Iterator
 from _common import seed
 from audit_join import OFFER_RX, query_text
 
-# Rehearse the recommended setup: MONGOMEM_DB_NAME=harbourline, so the audit is one $lookup.
-MEM_DB, MEM_COLL = "harbourline", "semantic"
+# Same layout as the platform: memory in its own database, so the audit runs as two queries.
+MEM_DB, MEM_COLL = "mdb_memory_mock", "memory_semantic"
 
 
 def _now() -> str:
@@ -39,6 +39,7 @@ class MockBackend:
     def __init__(self, bus, customer_id: str) -> None:
         self.bus, self.cid = bus, customer_id
         self.watcher_on = True
+        self.session = f"bakeoff-web-{uuid.uuid4().hex}"  # one per demo run, as in live.py
         self._lock = threading.Lock()
         self._reset_state()
 
@@ -147,8 +148,8 @@ class MockBackend:
                 {"customer_id": self.cid, "status": acct["status"], "hold_reason": acct["hold_reason"], "offers": offers}]
         rows = [{"customer_id": h["customer_id"], "status": h["status"], "memory": o["text"]}
                 for h in held for o in h["offers"] if not o["stale"]]
-        return {"rows": rows, "held": held, "how": "one $lookup", "elapsed_ms": ms,
-                "query": query_text(MEM_DB, MEM_COLL, "user_id", "text")}
+        return {"rows": rows, "held": held, "how": "two queries, one cluster", "elapsed_ms": ms,
+                "query": query_text(MEM_DB, MEM_COLL, "user_id", "content")}
 
     def reset(self) -> None:
         self.set_status("active")
@@ -156,10 +157,11 @@ class MockBackend:
         with self._lock:
             doc_id = self._upsert(offer["label"], offer["text"], {"kind": offer["kind"], "customer_id": self.cid})
         self.bus.publish({"type": "memories", "memories": self.memories(), "changed": doc_id, "op": "update"})
-        self.bus.publish({"type": "timeline", "tone": "muted", "text": "Reset: card active, offer memory restored"})
+        self.session = f"bakeoff-web-{uuid.uuid4().hex}"
+        self.bus.publish({"type": "timeline", "tone": "muted", "text": "Reset: card active, offer memory restored, new agent session"})
 
     def ask(self, message: str) -> Iterator[dict[str, Any]]:
-        session = f"bakeoff-web-{uuid.uuid4().hex}"
+        session = self.session
         yield {"type": "start", "session": session}
         started = time.perf_counter()
         with self._lock:

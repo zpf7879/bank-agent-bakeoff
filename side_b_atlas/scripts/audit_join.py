@@ -19,10 +19,13 @@ import argparse
 import os
 import re
 
+from bson import ObjectId
 from pymongo import MongoClient
 
 BANK_DB = os.getenv("BANK_DB", "harbourline")
 OFFER_RX = re.compile(r"offer|pre-?qualified|limit increase", re.I)
+# Memories are versioned: an upsert can leave older versions behind. Read only the current one.
+CURRENT = {"is_latest": {"$ne": False}, "deleted": {"$ne": True}}
 
 
 def memory_db_name(client: MongoClient) -> str:
@@ -58,7 +61,7 @@ def find_stale(client: MongoClient, mem_db: str, coll: str, user_field: str, tex
     """Held customers whose memory still mentions an offer, and how the query ran."""
     bank, mem = client[BANK_DB], client[mem_db][coll]
     query = {text_field: {"$regex": OFFER_RX.pattern, "$options": "i"},
-             "metadata.stale": {"$ne": True}}
+             "metadata.stale": {"$ne": True}, **CURRENT}
 
     if mem_db == BANK_DB:
         rows = list(bank.accounts.aggregate([
@@ -85,12 +88,16 @@ def held_report(client: MongoClient, mem_db: str, coll: str, user_field: str, te
     """
     bank, mem = client[BANK_DB], client[mem_db][coll]
     held_fields = {"_id": 0, "customer_id": 1, "status": 1, "hold_reason": 1}
-    mentions_offer = {text_field: {"$regex": OFFER_RX.pattern, "$options": "i"}}
+    mentions_offer = {text_field: {"$regex": OFFER_RX.pattern, "$options": "i"}, **CURRENT}
 
     def offer(m: dict) -> dict:
         meta = m.get("metadata") or {}
-        return {"label": m.get("label") or meta.get("label") or "", "text": m.get(text_field) or "",
-                "stale": bool(meta.get("stale"))}
+        label = m.get("label") or meta.get("label") or ""
+        lineage = str(m.get("memory_lineage_id") or "")
+        if label.startswith("sem_") and ObjectId.is_valid(lineage) and lineage != str(m.get("_id")):
+            # later versions get an auto label from the platform: show the first version's
+            label = (mem.find_one({"_id": ObjectId(lineage)}, {"label": 1}) or {}).get("label") or label
+        return {"label": label, "text": m.get(text_field) or "", "stale": bool(meta.get("stale"))}
 
     if mem_db == BANK_DB:  # same database: join on the server, stale offers included
         rows = bank.accounts.aggregate([
@@ -111,7 +118,8 @@ def held_report(client: MongoClient, mem_db: str, coll: str, user_field: str, te
 
 def query_text(mem_db: str, coll: str, user_field: str, text_field: str) -> str:
     """find_stale() as it would be typed in mongosh, in whichever form it runs."""
-    match = (f"{{ {text_field}: /{OFFER_RX.pattern}/i, \"metadata.stale\": {{ $ne: true }} }}")
+    match = (f"{{ {text_field}: /{OFFER_RX.pattern}/i, \"metadata.stale\": {{ $ne: true }}, "
+             f"is_latest: {{ $ne: false }}, deleted: {{ $ne: true }} }}")
     if mem_db == BANK_DB:
         return (f"{BANK_DB}.accounts.aggregate([\n"
                 f"  {{ $match: {{ status: {{ $ne: \"active\" }} }} }},\n"
