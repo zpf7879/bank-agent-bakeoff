@@ -147,6 +147,13 @@ table.kv td:last-child{font-variant-numeric:tabular-nums}
 .audit-out{display:flex;flex-direction:column;gap:8px}
 .verdict{font-family:var(--f-display);font-size:20px;font-weight:600}
 .verdict.good{color:var(--ok)} .verdict.bad{color:var(--warn)}
+.audit-cust{border:1px solid var(--line);border-radius:6px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.audit-cust .top{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.audit-mem{font-size:13px;padding:6px 10px;border-left:3px solid var(--ok);background:var(--ok-soft);border-radius:0 4px 4px 0;display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.audit-mem.bad{border-left-color:var(--warn);background:var(--warn-soft)}
+.audit-mem .lbl{font-size:11.5px;color:var(--muted)}
+.audit-out details summary{cursor:pointer}
+pre.query{font-family:var(--f-mono);font-size:11.5px;background:var(--sunk);padding:8px;border-radius:4px;overflow:auto;margin:6px 0 0}
 .audit-row{font-size:13px;border-left:3px solid var(--warn);padding:4px 10px;background:var(--warn-soft);border-radius:0 4px 4px 0}
 code{font-family:var(--f-mono);font-size:12px;background:var(--sunk);padding:1px 5px;border-radius:3px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
@@ -168,9 +175,9 @@ code{font-family:var(--f-mono);font-size:12px;background:var(--sunk);padding:1px
   </header>
 
   <nav class="rail" aria-label="Demo steps">
-    <div class="step" data-step="1"><span class="n">1</span><div><b>Ask about the offer</b><small>Memory holds the SGD 25k pre-approval</small></div></div>
+    <div class="step" data-step="1"><span class="n">1</span><div><b>Ask about the limit</b><small>The agent recalls the SGD 25k pre-approval from memory</small></div></div>
     <div class="step" data-step="2"><span class="n">2</span><div><b>Freeze the card</b><small>Fraud ops update <code>accounts</code></small></div></div>
-    <div class="step" data-step="3"><span class="n">3</span><div><b>Ask again</b><small>Same question, fresh session</small></div></div>
+    <div class="step" data-step="3"><span class="n">3</span><div><b>Take up the offer</b><small>Fresh session: only memory carries over</small></div></div>
     <div class="step" data-step="4"><span class="n">4</span><div><b>Run the audit</b><small>Held customers with a live offer</small></div></div>
     <div class="tools">
       <label class="switch" title="When off, the change stream still fires but memory is not touched: the Side A-without-Lambda case"><input type="checkbox" id="watcher" checked><span>Watcher <b id="watcher-label">ON</b></span></label>
@@ -232,7 +239,10 @@ code{font-family:var(--f-mono);font-size:12px;background:var(--sunk);padding:1px
 </div>
 
 <script>
-const SUGGESTION = "Hi, can you go ahead with the credit limit increase we talked about?";
+const SUGGESTIONS = {
+  1: "What's my credit limit at the moment? Can it go any higher?",
+  3: "Hi, can you go ahead with the credit limit increase we talked about?",  // the Scene 2 line in run_scene.py
+};
 const ACCOUNT_FIELDS = ["account_id","product","card_last4","status","hold_reason","credit_limit_sgd","balance_sgd"];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -251,7 +261,7 @@ function setStep(n){
   ["send","freeze","audit","reset"].forEach(id => $(id).classList.toggle("next", id === nextBtn));
   refreshSuggestion();
 }
-function suggestion(){ return (step === 1 || step === 3) && !busy ? SUGGESTION : ""; }
+function suggestion(){ return !busy && SUGGESTIONS[step] || ""; }
 function refreshSuggestion(){
   const s = suggestion(), input = $("input");
   input.placeholder = s || (busy ? "Waiting for the agent…" : "Type a question for the agent");
@@ -390,14 +400,28 @@ async function setStatus(status){
 $("freeze").addEventListener("click", () => setStatus("frozen"));
 $("release").addEventListener("click", () => setStatus("active"));
 $("watcher").addEventListener("change", e => post("/api/watcher", {on: e.target.checked}).catch(err => addTimeline({tone:"warn", text: err.message})));
+function renderAudit(r){
+  const held = r.held || [], live = r.rows.length, plural = n => n === 1 ? "" : "s";
+  const verdict = !held.length
+    ? `<p class="verdict">No customers on hold</p><p class="note">Nothing to check yet. Freeze the card, then run the audit again.</p>`
+    : live
+      ? `<p class="verdict bad">${live} of ${held.length} held customer${plural(held.length)} still ha${live === 1 ? "s" : "ve"} a live offer in memory</p><p class="note">The agent will keep offering a limit increase to a frozen card.</p>`
+      : `<p class="verdict good">Checked ${held.length} held customer${plural(held.length)}: no live offers in memory</p><p class="note">Every offer memory on a held account was withdrawn.</p>`;
+  const custs = held.map(h => `<div class="audit-cust">
+      <div class="top"><b class="mono">${esc(h.customer_id)}</b><span class="tag stale">${esc(h.status)}</span>${h.hold_reason ? `<span class="tag">${esc(h.hold_reason)}</span>` : ""}</div>
+      ${h.offers.length ? h.offers.map(o => `<div class="audit-mem ${o.stale ? "ok" : "bad"}">
+          <span class="tag ${o.stale ? "memory" : "stale"}">${o.stale ? "withdrawn ✓" : "LIVE offer ✗"}</span>
+          <span class="mono lbl">${esc(o.label)}</span><p>${esc(o.text)}</p></div>`).join("")
+        : `<div class="audit-mem ok"><span class="tag memory">no offer in memory ✓</span></div>`}
+    </div>`).join("");
+  return `${verdict}${custs}
+    <details><summary class="note">The query (${esc(r.how)}, ${r.elapsed_ms} ms)</summary><pre class="query">${esc(r.query || "")}</pre></details>`;
+}
 $("audit").addEventListener("click", async () => {
   $("audit").disabled = true;
   try {
     const r = await post("/api/audit");
-    const n = r.rows.length;
-    $("audit-out").innerHTML = `<p class="verdict ${n ? "bad" : "good"}">${n} held customer${n === 1 ? "" : "s"} with a live offer in memory</p>
-      ${r.rows.map(x => `<div class="audit-row"><b class="mono">${esc(x.customer_id)}</b> [${esc(x.status)}] ${esc(String(x.memory).slice(0,140))}</div>`).join("")}
-      <p class="note">${esc(r.how)} · ${r.elapsed_ms} ms</p>`;
+    $("audit-out").innerHTML = renderAudit(r);
     if (step === 4) setStep(5);
   } catch (e) { $("audit-out").innerHTML = `<p class="verdict bad">${esc(e.message)}</p>`; }
   $("audit").disabled = false;

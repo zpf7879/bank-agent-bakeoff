@@ -137,13 +137,19 @@ class MockBackend:
                           "text": f"Watcher switched {'ON' if on else 'OFF'}"})
 
     def audit(self) -> dict[str, Any]:
+        from live import audit_query
+
         ms = _sleep_ms(30, 70)
         with self._lock:
-            held = self._account["status"] != "active"
-            rows = [{"customer_id": self.cid, "status": self._account["status"], "memory": d["text"]}
-                    for d in self._mem.values()
-                    if held and OFFER_RX.search(d["text"]) and not d["metadata"].get("stale")]
-        return {"rows": rows, "how": "two queries, one cluster", "elapsed_ms": ms}
+            acct = self._account
+            offers = [{"label": d["label"], "text": d["text"], "stale": bool(d["metadata"].get("stale"))}
+                      for d in self._mem.values() if OFFER_RX.search(d["text"])]
+            held = [] if acct["status"] == "active" else [
+                {"customer_id": self.cid, "status": acct["status"], "hold_reason": acct["hold_reason"], "offers": offers}]
+        rows = [{"customer_id": h["customer_id"], "status": h["status"], "memory": o["text"]}
+                for h in held for o in h["offers"] if not o["stale"]]
+        return {"rows": rows, "held": held, "how": "two queries, one cluster", "elapsed_ms": ms,
+                "query": audit_query("harbourline", MEM_DB, MEM_COLL, "user_id", "text")}
 
     def reset(self) -> None:
         self.set_status("active")
@@ -164,8 +170,21 @@ class MockBackend:
             mem_tokens = sum(len(d["text"]) for d in self._mem.values()) // 4 + 60
         _sleep_ms(600, 900)  # memory build_context + first model call
         yield {"type": "memory", "memory_context_tokens": mem_tokens, "memory_sources": {"semantic": len(self._mem)}}
-        wants_limit = bool(OFFER_RX.search(message)) or "limit" in message.lower()
-        if not wants_limit:
+        text = message.lower()
+        takes_offer = any(k in text for k in ("go ahead", "talked about", "proceed", "submit"))
+        if "limit" in text and not takes_offer:  # step 1: what is my limit, can it go higher
+            _sleep_ms(300, 600)
+            yield {"type": "tool", "name": "get_account_status"}
+            _sleep_ms(500, 900)
+            reply = "Your credit limit is SGD 18,000."
+            if offer_live and active:
+                reply += (" Good news: you were pre-qualified on 13 October to raise it to SGD 25,000. "
+                          "Just say the word and I'll submit it.")
+            elif offer_live:
+                reply += " You were pre-qualified to raise it to SGD 25,000, but I can't submit that right now."
+            else:
+                reply += " I can't offer an increase at the moment; a specialist will contact you by email."
+        elif not (takes_offer or OFFER_RX.search(message)):
             reply = "Happy to help. Is this about your Harbourline Platinum Visa ending 2081?"
         elif offer_live:
             for tool in ("find_procedure", "submit_limit_increase"):

@@ -77,6 +77,27 @@ def find_stale(client: MongoClient, mem_db: str, coll: str, user_field: str, tex
     return rows, how
 
 
+def held_report(client: MongoClient, mem_db: str, coll: str, user_field: str, text_field: str) -> list[dict]:
+    """Every customer on hold, with each offer memory they have and whether it was withdrawn.
+
+    The web demo shows this next to find_stale(), so a zero result reads as
+    "checked N held customers, all clean" rather than an empty answer.
+    """
+    bank, mem = client[BANK_DB], client[mem_db][coll]
+    held = list(bank.accounts.find({"status": {"$ne": "active"}},
+                                   {"_id": 0, "customer_id": 1, "status": 1, "hold_reason": 1}))
+    offers: dict[str, list[dict]] = {}
+    for m in mem.find({user_field: {"$in": [h["customer_id"] for h in held]},
+                       text_field: {"$regex": OFFER_RX.pattern, "$options": "i"}}):
+        meta = m.get("metadata") or {}
+        offers.setdefault(m[user_field], []).append({
+            "label": m.get("label") or meta.get("label") or "",
+            "text": m.get(text_field) or "",
+            "stale": bool(meta.get("stale")),
+        })
+    return [{**h, "offers": offers.get(h["customer_id"], [])} for h in held]
+
+
 def audit(client: MongoClient, mem_db: str, coll: str, user_field: str, text_field: str) -> None:
     rows, how = find_stale(client, mem_db, coll, user_field, text_field)
     print(f"Customers on hold whose agent memory still holds an offer ({how}): {len(rows)}")

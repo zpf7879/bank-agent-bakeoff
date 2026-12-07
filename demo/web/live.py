@@ -48,6 +48,16 @@ def _plain(value: Any, depth: int = 0) -> Any:
     return str(value)
 
 
+def audit_query(bank_db: str, mem_db: str, coll: str, user_field: str, text_field: str) -> str:
+    """The audit as it would be typed in mongosh, shown on the page."""
+    return (f"held = {bank_db}.accounts.find({{ status: {{ $ne: \"active\" }} }})\n"
+            f"{mem_db}.{coll}.find({{\n"
+            f"  {user_field}: {{ $in: held.customer_id }},\n"
+            f"  {text_field}: /{audit_join.OFFER_RX.pattern}/i,\n"
+            f"  \"metadata.stale\": {{ $ne: true }}\n"
+            f"}})")
+
+
 class LiveBackend:
     mode = "live"
 
@@ -207,8 +217,11 @@ class LiveBackend:
 
     def audit(self) -> dict[str, Any]:
         started = time.perf_counter()
-        rows, how = audit_join.find_stale(self.client, self.mem_db, self.coll_name, self.user_field, self.text_field)
-        return {"rows": _plain(rows), "how": how, "elapsed_ms": _ms(started)}
+        args = (self.client, self.mem_db, self.coll_name, self.user_field, self.text_field)
+        rows, how = audit_join.find_stale(*args)
+        held = audit_join.held_report(*args)
+        return {"rows": _plain(rows), "held": _plain(held), "how": how, "elapsed_ms": _ms(started),
+                "query": audit_query(self.bank.name, self.mem_db, self.coll_name, self.user_field, self.text_field)}
 
     def reset(self) -> None:
         self.set_status("active")
